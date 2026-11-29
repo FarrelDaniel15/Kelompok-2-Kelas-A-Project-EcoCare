@@ -6,6 +6,7 @@
 #include "tanaman.h"
 #include "transaksi.h"
 
+//sebagai status dari transaksi
 static const char *STATUS_DISTRIBUSI = {"Diproses", "Dalam perjalanan", "Terkirim"};
 
 NodePenjualan *tambahNodePenjualan (TransaksiPenjualan *tanaman){
@@ -91,3 +92,4 @@ NodeDistribusi *cariDistribusi(int id){
         }
     return NULL;
 }
+
