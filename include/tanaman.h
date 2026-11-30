@@ -12,6 +12,7 @@ void insertTanamanNode(Tanaman data);
 NodeTanaman* cariTanamanById(int id);
 void hapusTanamanById(int id);
 void simpanKeFileTanaman(FILE *fp);
+void freeHashTableTanaman(void);
 
 // ==========================================
 // 2. HELPER HASH TABLE & OPERASI DASAR PANEN
@@ -20,11 +21,16 @@ unsigned int hashPanen(int id_panen);
 void insertPanenNode(DataPanen data);
 NodePanen* cariPanenById(int id_panen);
 void hapusPanenById(int id_panen);
+void simpanKeFilePanen(FILE *fp);
+void freeHashTablePanen(void);
 
 // ==========================================
 // 3. HELPER LOG PERUBAHAN STOK
 // ==========================================
 void catatPerubahanStok(int id_tanaman, const char *nama_tanaman, const char *sumber, float stok_lama, float stok_baru);
+void insertLogStokNode(NodeLogStok data);
+void simpanKeFileRiwayat(FILE *fp);
+void freeLogStok(void);
 
 // ==========================================
 // 4. MENU 2: KELOLA DATA TANAMAN
