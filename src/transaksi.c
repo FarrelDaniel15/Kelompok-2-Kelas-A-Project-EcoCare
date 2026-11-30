@@ -9,6 +9,11 @@
 //sebagai status dari transaksi
 static const char *STATUS_DISTRIBUSI = {"Diproses", "Dalam perjalanan", "Terkirim"};
 
+//membuat fungsi batas barisnya
+void baris(){
+    puts("------------------------------------------------------------------------");
+}
+
 /*bagian Node penjualan yang berisi function tambah penjualan, cari penjualan, hapus penjualan, bebaskan penjualan, id berikutnya*/
 NodePenjualan *tambahNodePenjualan (TransaksiPenjualan *tanaman){
         NodePenjualan *penjualanBaru = (NodePenjualan *) malloc(sizeof(NodePenjualan));
@@ -136,3 +141,22 @@ int idBerikutnyaDistribusi(){
 float hitungNilaiPenjualan(float jumlah, float harga){
     return jumlah * harga;
 }
+
+void tampilanPenjualan(char *periode){
+    int jumlahData = 0;
+    double total = 0.0;
+    garis();
+    printf("%-5s %-11s %-16s %-14s %9s %-14s\n", "ID", "Tanggal", "Tanaman, Pembeli", "Jumlah", "Total");
+    garis();
+    for(NodePenjualan *p = headPenjualan; p; p -> next){
+        if( ! cocokPeriode(p -> data.tanggal, periode)) continue;
+        NodeTanaman *tanaman = cariTanamanById(p -> data.id_tanaman);
+        printf("%-5d %-11s %-16s %-14s %9.2f %-14s\n", p -> data.nama_pembeli, p -> data.jumlah, rp(p -> data.total_penjualan));
+        total += p -> data.total_penjualan;
+        jumlahData++;
+    }
+    if(jumlahData == 0) puts(" (Tidak ada transaksi pada periode ini)");
+    else printf("Total nilai penjualan %s (%d transaksi)\n", rp(total), jumlahData);
+    garis();
+}
+
