@@ -93,3 +93,22 @@ NodeDistribusi *cariDistribusi(int id){
     return NULL;
 }
 
+int hapusNodeDistribusi(int id){
+    NodeDistribusi *p = cariDistribusi(id);
+    if(p == NULL) return 0;
+    if(p -> prev != NULL){
+        p -> prev -> next = p -> next;
+    } else{
+        headDistribusi = p -> next;
+    }
+    if(p -> next != NULL){
+        p -> next -> prev = p -> prev;
+    }else{
+        tailDistribusi = p -> prev;
+    }
+    free(p);
+    return 1;
+}
+
+
+
