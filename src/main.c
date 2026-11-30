@@ -3,7 +3,9 @@
 
 #include "../include/models.h"
 #include "../include/storage_undo.h"
-
+#include "../include/tanaman.h"
+#include "../include/transaksi.h"
+#include "../include/laporan.h"
 
 NodeTanaman *hashTableTanaman[TABLE_SIZE_TANAMAN] = {NULL};
 NodePanen *hashTablePanen[TABLE_SIZE_PANEN] = {NULL};
@@ -45,7 +47,7 @@ static void pilihanMenu(void){
 while(Menu){
     do{
         tampilanMenu();
-        printf("\n\nPilih menu (1-12): ");
+        printf("\n\nPilih menu (1-12): \n");
         if (scanf("%d", &pilih) != 1) {
         puts("Input harus berupa angka!");
 
@@ -71,8 +73,11 @@ while(Menu){
             case 9: tampilkanLaporan(); break;
             case 10: menuRiwayat(); break;
             case 11: simpanData(); break;
-            case 12: puts("menutup aplikasi dan menyimpan data");
-            simpanData(); Menu = 0; break;
+            case 12: 
+            puts("menutup aplikasi dan menyimpan data");
+            simpanData();
+            Menu = 0;
+            break;
         }
     }
 }
