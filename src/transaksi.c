@@ -110,5 +110,12 @@ int hapusNodeDistribusi(int id){
     return 1;
 }
 
-
-
+void bebaskanDistribusi(void){
+    NodeDistribusi *p = headDistribusi;
+    while(p != NULL){
+        NodeDistribusi *tmp = p -> next;
+        free(p);
+        p = tmp; 
+    }
+    headDistribusi = tailDistribusi = NULL;
+}
