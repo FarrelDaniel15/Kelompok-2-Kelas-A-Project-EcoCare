@@ -9,6 +9,7 @@
 //sebagai status dari transaksi
 static const char *STATUS_DISTRIBUSI = {"Diproses", "Dalam perjalanan", "Terkirim"};
 
+/*bagian Node penjualan yang berisi function tambah penjualan, cari penjualan, hapus penjualan, bebaskan penjualan, id berikutnya*/
 NodePenjualan *tambahNodePenjualan (TransaksiPenjualan *tanaman){
         NodePenjualan *penjualanBaru = (NodePenjualan *) malloc(sizeof(NodePenjualan));
         if(penjualanBaru == NULL){
@@ -67,6 +68,7 @@ int idPenjualanBerikutnya(){
     return maksimum + 1;
 }
 
+/*bagian Node distribusi*/
 NodeDistribusi *tambahNodeDistribusi(Distribusi *dist){
     NodeDistribusi *distribusiBaru = (NodeDistribusi *) malloc(sizeof(NodeDistribusi));
     if(distribusiBaru == NULL){
@@ -128,4 +130,9 @@ int idBerikutnyaDistribusi(){
         }
         return maximum + 1;
     }
+}
+
+/*bagian penjualan*/
+float hitungNilaiPenjualan(float jumlah, float harga){
+    return jumlah * harga;
 }
