@@ -48,7 +48,7 @@ int hapusNodePenjualan(int id){
     return 1;
 }
 
-void bebaskanPenjualan(void){
+void bebaskanPenjualan(){
     NodePenjualan *p = headPenjualan;
     while (p != NULL){
         NodePenjualan *tmp = p -> next;
@@ -58,7 +58,7 @@ void bebaskanPenjualan(void){
     headPenjualan = tailPenjualan = NULL;
 }
 
-int idPenjualanBerikutnya(void){
+int idPenjualanBerikutnya(){
     int maksimum = 0;
     for(NodePenjualan *p = headPenjualan; p; p = p -> next)
         if(p -> data.id_transaksi > maksimum){
@@ -110,7 +110,7 @@ int hapusNodeDistribusi(int id){
     return 1;
 }
 
-void bebaskanDistribusi(void){
+void bebaskanDistribusi(){
     NodeDistribusi *p = headDistribusi;
     while(p != NULL){
         NodeDistribusi *tmp = p -> next;
@@ -118,4 +118,14 @@ void bebaskanDistribusi(void){
         p = tmp; 
     }
     headDistribusi = tailDistribusi = NULL;
+}
+
+int idBerikutnyaDistribusi(){
+    int maximum = 0;
+    for(NodeDistribusi *p = headDistribusi; p; p -> next){
+        if(p -> data.id_distribusi > maximum){
+            maximum = p -> data.id_distribusi;
+        }
+        return maximum + 1;
+    }
 }
