@@ -1,56 +1,64 @@
+
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 
-#include "models.h"
-#include "tanaman.h"
-#include "transaksi.h"
-#include "laporan.h"
+#include "../include/models.h"
+#include "../include/tanaman.h"
+#include "../include/transaksi.h"
+#include "../include/laporan.h"
 
+/* Functions */
 
-/* Menghitung total hasil panen untuk satu tanaman */
+/* Nama bulan untuk rekapitulasi 12 bulan */
+static const char *NAMA_BULAN[12] = {
+    "Januari", "Februari", "Maret", "April",
+    "Mei", "Juni", "Juli", "Agustus",
+    "September", "Oktober", "November", "Desember"
+};
+
+/* Menghitung total hasil panen satu tanaman */
 static float hitungTotalPanen(int id_tanaman) {
-    float total_panen = 0.0f;
+    float total = 0.0f;
 
     for (int i = 0; i < TABLE_SIZE_PANEN; i++) {
         NodePanen *curr = hashTablePanen[i];
 
         while (curr != NULL) {
             if (curr->data.id_tanaman == id_tanaman) {
-                total_panen += curr->data.jumlah_panen;
+                total += curr->data.jumlah_panen;
             }
 
             curr = curr->next;
         }
     }
 
-    return total_panen;
+    return total;
 }
 
-/* Menghitung total jumlah produk yang terjual */
+/* Menghitung total produk yang terjual satu tanaman */
 static float hitungTotalTerjual(int id_tanaman) {
-    float total_terjual = 0.0f;
+    float total = 0.0f;
     NodePenjualan *curr = headPenjualan;
 
     while (curr != NULL) {
         if (curr->data.id_tanaman == id_tanaman) {
-            total_terjual += curr->data.jumlah;
+            total += curr->data.jumlah;
         }
 
         curr = curr->next;
     }
 
-    return total_terjual;
+    return total;
 }
 
-/* Menghitung total pendapatan penjualan */
+/* Menghitung pendapatan penjualan satu tanaman */
 static double hitungPendapatan(int id_tanaman) {
-    double total_pendapatan = 0.0;
+    double total = 0.0;
     NodePenjualan *curr = headPenjualan;
 
     while (curr != NULL) {
         if (curr->data.id_tanaman == id_tanaman) {
-            total_pendapatan += hitungNilaiPenjualan(
+            total += hitungNilaiPenjualan(
                 curr->data.jumlah,
                 curr->data.harga_satuan
             );
@@ -59,17 +67,16 @@ static double hitungPendapatan(int id_tanaman) {
         curr = curr->next;
     }
 
-    return total_pendapatan;
+    return total;
 }
 
 /*
    Menghitung estimasi keuntungan satu tanaman.
 
-   Biaya produksi dialokasikan secara proporsional:
-   biaya produksi x (jumlah terjual / total hasil panen).
+   Alokasi biaya produksi:
+   Total biaya produksi x (jumlah terjual / total hasil panen).
 
-   Jumlah terjual dibatasi maksimal sebesar total panen
-   agar alokasi biaya tidak melebihi 100%.
+   Jumlah terjual dibatasi maksimal sebesar total panen.
 */
 static double hitungLabaEstimasi(
     int id_tanaman,
@@ -83,10 +90,10 @@ static double hitungLabaEstimasi(
 
     *pendapatan = hitungPendapatan(id_tanaman);
 
-    /* Menggunakan helper yang sudah tersedia di transaksi.c */
+    /* Memakai fungsi perhitungan dari transaksi.c */
     *biaya_produksi = hitungTotalBiayaProduksi(id_tanaman);
 
-    /* Menggunakan helper yang sudah tersedia di transaksi.c */
+    /* Memakai fungsi perhitungan dari transaksi.c */
     *biaya_distribusi = hitungTotalBiayaDistribusi(id_tanaman);
 
     *biaya_dialokasikan = 0.0;
@@ -97,67 +104,70 @@ static double hitungLabaEstimasi(
         }
 
         *biaya_dialokasikan =
-            *biaya_produksi * ((double) total_terjual / total_panen);
+            *biaya_produksi *
+            ((double)total_terjual / total_panen);
     }
 
-    return *pendapatan - *biaya_dialokasikan - *biaya_distribusi;
+    return *pendapatan
+           - *biaya_dialokasikan
+           - *biaya_distribusi;
 }
 
-/* Menghitung jumlah tanaman yang terdaftar */
+/* Menghitung jumlah tanaman */
 static int hitungJumlahTanaman(void) {
-    int jumlah_tanaman = 0;
+    int total = 0;
 
     for (int i = 0; i < TABLE_SIZE_TANAMAN; i++) {
         NodeTanaman *curr = hashTableTanaman[i];
 
         while (curr != NULL) {
-            jumlah_tanaman++;
+            total++;
             curr = curr->next;
         }
     }
 
-    return jumlah_tanaman;
+    return total;
 }
 
-/* Menghitung total seluruh hasil panen */
+/* Menghitung seluruh hasil panen */
 static float hitungSemuaPanen(void) {
-    float total_panen = 0.0f;
+    float total = 0.0f;
 
     for (int i = 0; i < TABLE_SIZE_PANEN; i++) {
         NodePanen *curr = hashTablePanen[i];
 
         while (curr != NULL) {
-            total_panen += curr->data.jumlah_panen;
+            total += curr->data.jumlah_panen;
             curr = curr->next;
         }
     }
 
-    return total_panen;
+    return total;
 }
 
-/* Menghitung total stok seluruh tanaman */
+/* Menghitung seluruh stok */
 static float hitungSemuaStok(void) {
-    float total_stok = 0.0f;
+    float total = 0.0f;
 
     for (int i = 0; i < TABLE_SIZE_TANAMAN; i++) {
         NodeTanaman *curr = hashTableTanaman[i];
 
         while (curr != NULL) {
-            total_stok += curr->data.stok;
+            total += curr->data.stok;
             curr = curr->next;
         }
     }
 
-    return total_stok;
+    return total;
 }
 
-/* Menghitung total pendapatan seluruh penjualan */
+/* Menghitung seluruh pendapatan penjualan */
 static double hitungSemuaPendapatan(void) {
-    double total_pendapatan = 0.0;
+    double total = 0.0;
     NodePenjualan *curr = headPenjualan;
 
     while (curr != NULL) {
-        total_pendapatan += hitungNilaiPenjualan(
+        total += hitungNilaiPenjualan(
             curr->data.jumlah,
             curr->data.harga_satuan
         );
@@ -165,12 +175,12 @@ static double hitungSemuaPendapatan(void) {
         curr = curr->next;
     }
 
-    return total_pendapatan;
+    return total;
 }
 
-/* Menghitung total estimasi keuntungan seluruh tanaman */
+/* Menghitung estimasi keuntungan seluruh tanaman */
 static double hitungSemuaKeuntungan(void) {
-    double total_keuntungan = 0.0;
+    double total = 0.0;
 
     for (int i = 0; i < TABLE_SIZE_TANAMAN; i++) {
         NodeTanaman *curr = hashTableTanaman[i];
@@ -181,7 +191,7 @@ static double hitungSemuaKeuntungan(void) {
             double biaya_dialokasikan;
             double biaya_distribusi;
 
-            total_keuntungan += hitungLabaEstimasi(
+            total += hitungLabaEstimasi(
                 curr->data.id,
                 &pendapatan,
                 &biaya_produksi,
@@ -193,10 +203,10 @@ static double hitungSemuaKeuntungan(void) {
         }
     }
 
-    return total_keuntungan;
+    return total;
 }
 
-/* Menampilkan klasifikasi keuntungan */
+/* Menampilkan status keuntungan */
 static void tampilkanStatusKeuntungan(double keuntungan) {
     if (keuntungan > 0.0) {
         printf("Untung");
@@ -207,7 +217,7 @@ static void tampilkanStatusKeuntungan(double keuntungan) {
     }
 }
 
-/*1. DASHBOARD */
+/* 1. Dashboard */
 
 void dashboard(void) {
     printf("\n");
@@ -218,10 +228,10 @@ void dashboard(void) {
     printf("Jumlah Komoditas       : %d\n",
            hitungJumlahTanaman());
 
-    printf("Total Hasil Panen      : %.2f kg\n",
+    printf("Total Hasil Panen      : %.2f\n",
            hitungSemuaPanen());
 
-    printf("Total Stok Tersedia    : %.2f kg\n",
+    printf("Total Stok Tersedia    : %.2f\n",
            hitungSemuaStok());
 
     printf("Total Nilai Penjualan  : Rp %.0f\n",
@@ -233,9 +243,10 @@ void dashboard(void) {
     printf("============================================\n");
 }
 
-/*2. LAPORAN HASIL PANEN */
+/* 2. Laporan Hasil Panen */
 
-static void laporanPanen(void) {
+/* Menampilkan seluruh catatan hasil panen */
+static void laporanPanenDetail(void) {
     printf("\n========== LAPORAN HASIL PANEN ==========\n");
 
     int ada_data = 0;
@@ -247,22 +258,27 @@ static void laporanPanen(void) {
             NodeTanaman *tanaman =
                 cariTanamanById(curr->data.id_tanaman);
 
-            printf("\nID Panen    : %d\n",
+            printf("\nID Panen : %d\n",
                    curr->data.id_panen);
 
-            printf("Tanaman     : %s\n",
-                   tanaman != NULL ? tanaman->data.nama : "Tidak ditemukan");
+            printf("Tanaman  : %s\n",
+                   tanaman != NULL
+                   ? tanaman->data.nama
+                   : "Tidak ditemukan");
 
-            printf("Tanggal     : %s\n",
+            printf("Tanggal  : %s\n",
                    curr->data.tanggal);
 
-            printf("Jumlah      : %.2f kg\n",
-                   curr->data.jumlah_panen);
+            printf("Jumlah   : %.2f %s\n",
+                   curr->data.jumlah_panen,
+                   tanaman != NULL
+                   ? tanaman->data.satuan
+                   : "");
 
-            printf("Kualitas    : %s\n",
+            printf("Kualitas : %s\n",
                    curr->data.kualitas);
 
-            printf("Lokasi      : %s\n",
+            printf("Lokasi   : %s\n",
                    curr->data.lokasi);
 
             printf("-----------------------------------------\n");
@@ -277,7 +293,91 @@ static void laporanPanen(void) {
     }
 }
 
-/*3. LAPORAN PERSEDIAAN/STOK */
+/* 2,5. Rekap Panen*/
+static void laporanRekapPanenBulanan(void) {
+    float total_panen[12] = {0};
+    int jumlah_catatan[12] = {0};
+
+    int tahun;
+
+    printf("\n========== REKAP PANEN BULANAN ==========\n");
+    printf("Masukkan tahun yang ingin ditampilkan: ");
+
+    if (scanf("%d", &tahun) != 1) {
+        printf("Input tahun tidak valid.\n");
+
+        int karakter;
+        while ((karakter = getchar()) != '\n' &&
+               karakter != EOF) {
+        }
+
+        return;
+    }
+
+    for (int i = 0; i < TABLE_SIZE_PANEN; i++) {
+        NodePanen *curr = hashTablePanen[i];
+
+        while (curr != NULL) {
+            int hari, bulan, tahun_data;
+
+            if (sscanf(
+                    curr->data.tanggal,
+                    "%2d-%2d-%4d",
+                    &hari,
+                    &bulan,
+                    &tahun_data
+                ) == 3) {
+
+                if (tahun_data == tahun &&
+                    bulan >= 1 &&
+                    bulan <= 12) {
+
+                    total_panen[bulan - 1] +=
+                        curr->data.jumlah_panen;
+
+                    jumlah_catatan[bulan - 1]++;
+                }
+            }
+
+            curr = curr->next;
+        }
+    }
+
+    printf("\nRekapitulasi Panen Tahun %d\n", tahun);
+    printf("-----------------------------------------------\n");
+    printf("%-15s | %-15s | %-12s\n",
+           "Bulan", "Total Panen", "Catatan");
+    printf("-----------------------------------------------\n");
+
+    float total_tahun = 0.0f;
+    int jumlah_tahun = 0;
+
+    for (int i = 0; i < 12; i++) {
+        printf("%-15s | %-15.2f | %-12d\n",
+               NAMA_BULAN[i],
+               total_panen[i],
+               jumlah_catatan[i]);
+
+        total_tahun += total_panen[i];
+        jumlah_tahun += jumlah_catatan[i];
+    }
+
+    printf("-----------------------------------------------\n");
+    printf("%-15s | %-15.2f | %-12d\n",
+           "TOTAL",
+           total_tahun,
+           jumlah_tahun);
+
+    printf("-----------------------------------------------\n");
+}
+
+/* Menampilkan laporan panen dan rekap bulanan */
+static void laporanPanen(void) {
+    laporanPanenDetail();
+    laporanRekapPanenBulanan();
+}
+
+/* 3. Laporan Persediaan/Stok */
 
 static void laporanStok(void) {
     printf("\n========== LAPORAN PERSEDIAAN ==========\n");
@@ -291,7 +391,9 @@ static void laporanStok(void) {
             printf("\nID Tanaman : %d\n", curr->data.id);
             printf("Nama       : %s\n", curr->data.nama);
             printf("Kategori   : %s\n", curr->data.kategori);
-            printf("Stok       : %.2f kg\n", curr->data.stok);
+            printf("Stok       : %.2f %s\n",
+                   curr->data.stok,
+                   curr->data.satuan);
 
             printf("-----------------------------------------\n");
 
@@ -305,12 +407,13 @@ static void laporanStok(void) {
     }
 }
 
-/*4. LAPORAN PENJUALAN */
+/* 4. Laporan Penjualan */
 
 static void laporanPenjualan(void) {
     printf("\n========== LAPORAN PENJUALAN ==========\n");
 
     NodePenjualan *curr = headPenjualan;
+
     double total_penjualan = 0.0;
     int ada_data = 0;
 
@@ -318,7 +421,7 @@ static void laporanPenjualan(void) {
         NodeTanaman *tanaman =
             cariTanamanById(curr->data.id_tanaman);
 
-        double nilai_penjualan = hitungNilaiPenjualan(
+        double nilai = hitungNilaiPenjualan(
             curr->data.jumlah,
             curr->data.harga_satuan
         );
@@ -327,7 +430,9 @@ static void laporanPenjualan(void) {
                curr->data.id_transaksi);
 
         printf("Tanaman      : %s\n",
-               tanaman != NULL ? tanaman->data.nama : "Tidak ditemukan");
+               tanaman != NULL
+               ? tanaman->data.nama
+               : "Tidak ditemukan");
 
         printf("Pembeli      : %s\n",
                curr->data.nama_pembeli);
@@ -335,18 +440,20 @@ static void laporanPenjualan(void) {
         printf("Tanggal      : %s\n",
                curr->data.tanggal);
 
-        printf("Jumlah       : %.2f kg\n",
-               curr->data.jumlah);
+        printf("Jumlah       : %.2f %s\n",
+               curr->data.jumlah,
+               tanaman != NULL
+               ? tanaman->data.satuan
+               : "");
 
         printf("Harga Satuan : Rp %.0f\n",
                curr->data.harga_satuan);
 
-        printf("Total        : Rp %.0f\n",
-               nilai_penjualan);
+        printf("Total        : Rp %.0f\n", nilai);
 
         printf("-----------------------------------------\n");
 
-        total_penjualan += nilai_penjualan;
+        total_penjualan += nilai;
         ada_data = 1;
         curr = curr->next;
     }
@@ -355,15 +462,17 @@ static void laporanPenjualan(void) {
         printf("Belum ada data penjualan.\n");
     }
 
-    printf("\nTOTAL PENJUALAN: Rp %.0f\n", total_penjualan);
+    printf("\nTOTAL PENJUALAN: Rp %.0f\n",
+           total_penjualan);
 }
 
-/*5. LAPORAN DISTRIBUSI */
+/*  5. Laporan Distribusi */
 
 static void laporanDistribusi(void) {
     printf("\n========== LAPORAN DISTRIBUSI ==========\n");
 
     NodeDistribusi *curr = headDistribusi;
+
     double total_biaya = 0.0;
     int ada_data = 0;
 
@@ -378,7 +487,9 @@ static void laporanDistribusi(void) {
                curr->data.id_transaksi);
 
         printf("Tanaman       : %s\n",
-               tanaman != NULL ? tanaman->data.nama : "Tidak ditemukan");
+               tanaman != NULL
+               ? tanaman->data.nama
+               : "Tidak ditemukan");
 
         printf("Tujuan        : %s\n",
                curr->data.tujuan);
@@ -389,8 +500,11 @@ static void laporanDistribusi(void) {
         printf("Tanggal Kirim : %s\n",
                curr->data.tanggal_kirim);
 
-        printf("Jumlah        : %.2f kg\n",
-               curr->data.jumlah);
+        printf("Jumlah        : %.2f %s\n",
+               curr->data.jumlah,
+               tanaman != NULL
+               ? tanaman->data.satuan
+               : "");
 
         printf("Biaya         : Rp %.0f\n",
                curr->data.biaya_distribusi);
@@ -409,10 +523,11 @@ static void laporanDistribusi(void) {
         printf("Belum ada data distribusi.\n");
     }
 
-    printf("\nTOTAL BIAYA DISTRIBUSI: Rp %.0f\n", total_biaya);
+    printf("\nTOTAL BIAYA DISTRIBUSI: Rp %.0f\n",
+           total_biaya);
 }
 
-/*6. LAPORAN KEUNTUNGAN */
+/* 6. Laporan Keuntungan */
 
 static void laporanKeuntungan(void) {
     printf("\n========== LAPORAN KEUNTUNGAN ==========\n");
@@ -506,7 +621,7 @@ static void laporanKeuntungan(void) {
     printf("================================================\n");
 }
 
-/*7. MENU LAPORAN */
+/* 7. Menu Laporan */
 
 void tampilkanLaporan(void) {
     int pilihan;
@@ -529,8 +644,8 @@ void tampilkanLaporan(void) {
             printf("Input harus berupa angka!\n");
 
             int karakter;
-            while ((karakter = getchar()) != '\n' && karakter != EOF) {
-                /* Membersihkan input yang tidak valid */
+            while ((karakter = getchar()) != '\n' &&
+                   karakter != EOF) {
             }
 
             pilihan = -1;
