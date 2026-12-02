@@ -1,0 +1,2 @@
+ID|Nama|Kategori|Satuan|Harga Jual|Stok
+201|Tomat|Sayuran|kg|6000.00|0.00

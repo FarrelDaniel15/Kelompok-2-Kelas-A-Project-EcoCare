@@ -32,6 +32,10 @@ void insertLogStokNode(NodeLogStok data);
 void simpanKeFileRiwayat(FILE *fp);
 void freeLogStok(void);
 
+// Validasi relasi (F03): menghitung catatan panen/biaya/penjualan/distribusi yang memakai id_tanaman.
+// Pointer keluaran boleh NULL. Return: total catatan terkait (0 = aman dihapus / diganti ID-nya).
+int tanamanMemilikiRelasi(int id_tanaman, int *jumlahPanen, int *jumlahBiaya, int *jumlahPenjualan, int *jumlahDistribusi);
+
 // ==========================================
 // 4. MENU 2: KELOLA DATA TANAMAN
 // ==========================================
