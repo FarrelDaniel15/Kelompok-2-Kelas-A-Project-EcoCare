@@ -1,9 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "models.h"
-#include "tanaman.h"
-#include "storage_undo.h"
+#include <ctype.h>
+#include "../include/models.h"
+#include "../include/tanaman.h"
+#include "../include/storage_undo.h"
+#include "../include/utils.h"
 
 int id_panen_terakhir = 1;
 NodeLogStok *headLogStok = NULL;
@@ -296,6 +298,90 @@ void freeLogStok(void) {
 }
 
 
+// =========================================================================
+// 3b. HELPER VALIDASI RELASI & INPUT UBAH DATA
+// =========================================================================
+
+// Function tanamanMemilikiRelasi untuk menghitung catatan lain yang memakai id_tanaman (F03).
+// Pointer keluaran boleh NULL jika rinciannya tidak dibutuhkan. Return: total catatan terkait.
+int tanamanMemilikiRelasi(int id_tanaman, int *jumlahPanen, int *jumlahBiaya, int *jumlahPenjualan, int *jumlahDistribusi) {
+    int panen = 0, biaya = 0, penjualan = 0, distribusi = 0;
+
+    for (int i = 0; i < TABLE_SIZE_PANEN; i++) {
+        for (NodePanen *curr = hashTablePanen[i]; curr != NULL; curr = curr->next) {
+            if (curr->data.id_tanaman == id_tanaman) {
+                panen++;
+            }
+        }
+    }
+    for (NodeBiaya *curr = headBiaya; curr != NULL; curr = curr->next) {
+        if (curr->data.id_tanaman == id_tanaman) {
+            biaya++;
+        }
+    }
+    for (NodePenjualan *curr = headPenjualan; curr != NULL; curr = curr->next) {
+        if (curr->data.id_tanaman == id_tanaman) {
+            penjualan++;
+        }
+    }
+    for (NodeDistribusi *curr = headDistribusi; curr != NULL; curr = curr->next) {
+        if (curr->data.id_tanaman == id_tanaman) {
+            distribusi++;
+        }
+    }
+
+    if (jumlahPanen != NULL) *jumlahPanen = panen;
+    if (jumlahBiaya != NULL) *jumlahBiaya = biaya;
+    if (jumlahPenjualan != NULL) *jumlahPenjualan = penjualan;
+    if (jumlahDistribusi != NULL) *jumlahDistribusi = distribusi;
+    return panen + biaya + penjualan + distribusi;
+}
+
+// Function ubahTeks: baca teks baru; jika hanya Enter, nilai lama dipertahankan
+static void ubahTeks(const char *prompt, char *tujuan, size_t ukuran) {
+    char tmp[64];
+    if (ukuran > sizeof(tmp)) {
+        ukuran = sizeof(tmp);
+    }
+    if (inputTeks(prompt, tmp, ukuran)) {
+        strcpy(tujuan, tmp);
+    }
+}
+
+// Function ubahAngka: baca angka baru (>= 0); jika hanya Enter, nilai lama dipertahankan.
+// Return: 1 jika sukses/dipertahankan, 0 jika input tidak valid
+static int ubahAngka(const char *prompt, float *nilai) {
+    char buf[64], *akhir;
+    if (!bacaBarisInput(prompt, buf, sizeof(buf)) || buf[0] == '\0') {
+        return 1;
+    }
+    double v = strtod(buf, &akhir);
+    if (akhir == buf || *akhir != '\0' || v < 0 || v > 1e9) {
+        return 0;
+    }
+    *nilai = (float)v;
+    return 1;
+}
+
+// Function cocokNama: pencarian substring tanpa membedakan huruf besar/kecil
+static int cocokNama(const char *nama, const char *kata) {
+    size_t n = strlen(nama), k = strlen(kata);
+    if (k == 0 || k > n) {
+        return 0;
+    }
+    for (size_t i = 0; i + k <= n; i++) {
+        size_t j = 0;
+        while (j < k && tolower((unsigned char)nama[i + j]) == tolower((unsigned char)kata[j])) {
+            j++;
+        }
+        if (j == k) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+
 /* MENU 2 (Kelola Data Tanaman): Awal*/
 /* FITUR 1: Awal, Tampilkan daftar tanaman (ID, Nama, Kategori, Satuan, Harga Jual, Stok) */
 void tampilkanDaftarTanaman() {
@@ -326,48 +412,45 @@ void tampilkanDaftarTanaman() {
 /* FITUR 2: Awal, Tambah data tanaman (Meminta user memasukkan ID, Nama, Kategori, Satuan, Harga Jual, Stok) */
 void tambahDataTanaman() {
     Tanaman tanamanBaru;
+    memset(&tanamanBaru, 0, sizeof(tanamanBaru));
 
-    printf("\n===== Tambah Data Tanaman =====");
-    printf("\nMasukkan ID tanaman        : ");
-    scanf("%d", &tanamanBaru.id);
-    while (getchar() != '\n'); // Mengambil "enter" yang tersisa
-
+    printf("\n===== Tambah Data Tanaman =====\n");
+    if (inputAngkaBulat("Masukkan ID tanaman        : ", &tanamanBaru.id) != 1 || tanamanBaru.id <= 0) {
+        printf("\nID tanaman harus berupa bilangan bulat positif.\n");
+        return;
+    }
     if (cariTanamanById(tanamanBaru.id) != NULL) {
         printf("\nID tanaman telah digunakan. Gunakan ID lain\n");
         return;
     }
 
-    printf("Masukkan nama tanaman      : ");
-    fgets(tanamanBaru.nama, sizeof(tanamanBaru.nama), stdin);
-    tanamanBaru.nama[strcspn(tanamanBaru.nama, "\n")] = '\0';
-
-    printf("Masukkan kategori tanaman  : ");
-    fgets(tanamanBaru.kategori, sizeof(tanamanBaru.kategori), stdin);
-    tanamanBaru.kategori[strcspn(tanamanBaru.kategori, "\n")] = '\0';
-
-    printf("Masukkan satuan tanaman    : ");
-    fgets(tanamanBaru.satuan, sizeof(tanamanBaru.satuan), stdin);
-    tanamanBaru.satuan[strcspn(tanamanBaru.satuan, "\n")] = '\0';
-
-    printf("Masukkan harga jual tanaman: ");
-    scanf("%f", &tanamanBaru.harga_jual);
-    while (getchar() != '\n');
-    if (tanamanBaru.harga_jual < 0) {
-        printf("\nHarga jual tanaman tidak boleh negatif\n");
+    if (!inputTeks("Masukkan nama tanaman      : ", tanamanBaru.nama, sizeof(tanamanBaru.nama))) {
+        printf("\nNama tanaman tidak boleh kosong.\n");
         return;
     }
-
-    printf("Masukkan stok tanaman      : ");
-    scanf("%f", &tanamanBaru.stok);
-    while (getchar() != '\n');
-    if (tanamanBaru.stok < 0) {
-        printf("\nStok tanaman tidak boleh negatif\n");
+    if (!inputTeks("Masukkan kategori tanaman  : ", tanamanBaru.kategori, sizeof(tanamanBaru.kategori))) {
+        printf("\nKategori tanaman tidak boleh kosong.\n");
+        return;
+    }
+    if (!inputTeks("Masukkan satuan tanaman    : ", tanamanBaru.satuan, sizeof(tanamanBaru.satuan))) {
+        printf("\nSatuan tanaman tidak boleh kosong.\n");
+        return;
+    }
+    if (inputAngkaDesimal("Masukkan harga jual tanaman: ", &tanamanBaru.harga_jual) != 1 || tanamanBaru.harga_jual < 0) {
+        printf("\nHarga jual harus berupa angka dan tidak boleh negatif\n");
+        return;
+    }
+    if (inputAngkaDesimal("Masukkan stok awal tanaman  : ", &tanamanBaru.stok) != 1 || tanamanBaru.stok < 0) {
+        printf("\nStok harus berupa angka dan tidak boleh negatif\n");
         return;
     }
 
     insertTanamanNode(tanamanBaru);
     catatPerubahanStok(tanamanBaru.id, tanamanBaru.nama, "Tambah Tanaman", 0.0f, tanamanBaru.stok);
-    // TODO: Tambahkan function untuk push ke riwayat (setelah storage_undo dikerjakan)
+
+    char deskripsi[100];
+    snprintf(deskripsi, sizeof(deskripsi), "Tambah tanaman #%d (%.40s)", tanamanBaru.id, tanamanBaru.nama);
+    pushRiwayat(AKSI_TAMBAH_TANAMAN, tanamanBaru.id, tanamanBaru.stok, deskripsi);
 
     printf("\nPenambahan data tanaman berhasil!\n");
     return;
@@ -379,59 +462,61 @@ void tambahDataTanaman() {
 void ubahDataTanaman() {
     int id_tanaman_lama, id_tanaman_baru;
 
-    printf("\n===== Ubah Data Tanaman =====");
-    printf("\nMasukkan ID tanaman        : ");
-    scanf("%d", &id_tanaman_lama);
-    while (getchar() != '\n');
+    printf("\n===== Ubah Data Tanaman =====\n");
+    if (inputAngkaBulat("Masukkan ID tanaman        : ", &id_tanaman_lama) != 1) {
+        printf("\nID tanaman harus berupa bilangan bulat.\n");
+        return;
+    }
     NodeTanaman *nodeTanamanUbah = cariTanamanById(id_tanaman_lama);
     if (nodeTanamanUbah == NULL) {
         printf("\nID tanaman tidak ditemukan\n");
         return;
     }
 
+    // Kerjakan pada salinan; node asli baru diubah setelah SEMUA input valid
     Tanaman dataTanamanUbah = nodeTanamanUbah->data;
     printf("\nData tanaman saat ini:\n");
     printf("ID: %d | Nama: %s | Kategori: %s | Satuan: %s | Harga Jual: %.0f | Stok: %.2f\n",
            dataTanamanUbah.id, dataTanamanUbah.nama, dataTanamanUbah.kategori, dataTanamanUbah.satuan, dataTanamanUbah.harga_jual, dataTanamanUbah.stok);
+    printf("(Tekan Enter pada isian untuk mempertahankan nilai lama)\n");
 
-    printf("Ubah ID tanaman        : ");
-    scanf("%d", &id_tanaman_baru);
-    while (getchar() != '\n');
-    if (id_tanaman_baru != id_tanaman_lama && cariTanamanById(id_tanaman_baru) != NULL) {
-        printf("\nID tanaman telah digunakan tanaman lain. Gunakan ID lain\n");
-        return;
+    char bufId[32];
+    id_tanaman_baru = id_tanaman_lama;
+    bacaBarisInput("Ubah ID tanaman        : ", bufId, sizeof(bufId));
+    if (bufId[0] != '\0') {
+        char *akhir;
+        long v = strtol(bufId, &akhir, 10);
+        if (*akhir != '\0' || v <= 0 || v > 2147483647L) {
+            printf("\nID tanaman harus berupa bilangan bulat positif. Perubahan dibatalkan.\n");
+            return;
+        }
+        id_tanaman_baru = (int)v;
+    }
+    if (id_tanaman_baru != id_tanaman_lama) {
+        if (cariTanamanById(id_tanaman_baru) != NULL) {
+            printf("\nID tanaman telah digunakan tanaman lain. Gunakan ID lain\n");
+            return;
+        }
+        // F03: ID dipakai catatan lain sebagai relasi, jadi tidak boleh diganti
+        if (tanamanMemilikiRelasi(id_tanaman_lama, NULL, NULL, NULL, NULL) > 0) {
+            printf("\nID tidak dapat diubah karena sudah dipakai oleh catatan panen/biaya/penjualan/distribusi.\n");
+            return;
+        }
     }
     dataTanamanUbah.id = id_tanaman_baru;
 
-    printf("Ubah nama tanaman      : ");
-    fgets(dataTanamanUbah.nama, sizeof(dataTanamanUbah.nama), stdin);
-    dataTanamanUbah.nama[strcspn(dataTanamanUbah.nama, "\n")] = '\0';
+    ubahTeks("Ubah nama tanaman      : ", dataTanamanUbah.nama, sizeof(dataTanamanUbah.nama));
+    ubahTeks("Ubah kategori tanaman  : ", dataTanamanUbah.kategori, sizeof(dataTanamanUbah.kategori));
+    ubahTeks("Ubah satuan tanaman    : ", dataTanamanUbah.satuan, sizeof(dataTanamanUbah.satuan));
 
-    printf("Ubah kategori tanaman  : ");
-    fgets(dataTanamanUbah.kategori, sizeof(dataTanamanUbah.kategori), stdin);
-    dataTanamanUbah.kategori[strcspn(dataTanamanUbah.kategori, "\n")] = '\0';
-
-    printf("Ubah satuan tanaman    : ");
-    fgets(dataTanamanUbah.satuan, sizeof(dataTanamanUbah.satuan), stdin);
-    dataTanamanUbah.satuan[strcspn(dataTanamanUbah.satuan, "\n")] = '\0';
-
-    float hargaJualLama = dataTanamanUbah.harga_jual;
-    printf("Ubah harga jual tanaman: ");
-    scanf("%f", &dataTanamanUbah.harga_jual);
-    while (getchar() != '\n');
-    if (dataTanamanUbah.harga_jual < 0) {
-        dataTanamanUbah.harga_jual = hargaJualLama;
-        printf("\nHarga jual tanaman tidak boleh negatif. Perubahan dibatalkan.\n");
+    if (!ubahAngka("Ubah harga jual tanaman: ", &dataTanamanUbah.harga_jual)) {
+        printf("\nHarga jual harus berupa angka tidak negatif. Perubahan dibatalkan.\n");
         return;
     }
 
     float stokTanamanLama = dataTanamanUbah.stok;
-    printf("Ubah stok tanaman      : ");
-    scanf("%f", &dataTanamanUbah.stok);
-    while (getchar() != '\n');
-    if (dataTanamanUbah.stok < 0) {
-        dataTanamanUbah.stok = stokTanamanLama;
-        printf("\nStok tanaman tidak boleh negatif. Perubahan dibatalkan.\n");
+    if (!ubahAngka("Ubah stok tanaman      : ", &dataTanamanUbah.stok)) {
+        printf("\nStok harus berupa angka tidak negatif. Perubahan dibatalkan.\n");
         return;
     }
 
@@ -443,9 +528,8 @@ void ubahDataTanaman() {
     }
 
     catatPerubahanStok(dataTanamanUbah.id, dataTanamanUbah.nama, "Edit Data (Menu 2)", stokTanamanLama, dataTanamanUbah.stok);
-    // TODO: Tambahkan function untuk push ke riwayat (setelah storage_undo dikerjakan)
 
-    printf("\nPerubahan data tanaman berhasil diubah!\n");
+    printf("\nPerubahan data tanaman berhasil disimpan!\n");
     return;
 }
 /* FITUR 3: Akhir */
@@ -454,12 +538,12 @@ void ubahDataTanaman() {
 /* FITUR 4: Awal, Hapus data tanaman (Meminta user memasukkan ID tanaman yang mau dihapus, lalu hapus node dari doubly linked lists) */
 void hapusDataTanaman() {
     int id_tanaman;
-    char konfirmasi;
 
-    printf("\n===== Hapus Data Tanaman =====");
-    printf("\nMasukkan ID tanaman        : ");
-    scanf("%d", &id_tanaman);
-    while (getchar() != '\n');
+    printf("\n===== Hapus Data Tanaman =====\n");
+    if (inputAngkaBulat("Masukkan ID tanaman        : ", &id_tanaman) != 1) {
+        printf("\nID tanaman harus berupa bilangan bulat.\n");
+        return;
+    }
     NodeTanaman *nodeTanamanHapus = cariTanamanById(id_tanaman);
     if (nodeTanamanHapus == NULL) {
         printf("\nID tanaman tidak ditemukan. Hapus tanaman dibatalkan.\n");
@@ -471,15 +555,20 @@ void hapusDataTanaman() {
     printf("ID: %d | Nama: %s | Kategori: %s | Satuan: %s | Harga Jual: %.0f | Stok: %.2f\n",
            dataTanamanHapus.id, dataTanamanHapus.nama, dataTanamanHapus.kategori, dataTanamanHapus.satuan, dataTanamanHapus.harga_jual, dataTanamanHapus.stok);
 
-    printf("Yakin ingin hapus data tanaman? (y/n): ");
-    scanf(" %c", &konfirmasi);
-    while (getchar() != '\n');
-    if (konfirmasi == 'y' || konfirmasi == 'Y') {
+    // F03: validasi relasi - tanaman yang masih dipakai catatan lain tidak boleh dihapus
+    int jPanen, jBiaya, jPenjualan, jDistribusi;
+    if (tanamanMemilikiRelasi(id_tanaman, &jPanen, &jBiaya, &jPenjualan, &jDistribusi) > 0) {
+        printf("\nTanaman TIDAK DAPAT dihapus karena masih dipakai oleh catatan lain:\n");
+        printf("  Panen: %d | Biaya produksi: %d | Penjualan: %d | Distribusi: %d\n", jPanen, jBiaya, jPenjualan, jDistribusi);
+        return;
+    }
+
+    if (inputKonfirmasi("Yakin ingin hapus data tanaman? (y/n): ")) {
         if (dataTanamanHapus.stok > 0) {
             catatPerubahanStok(dataTanamanHapus.id, dataTanamanHapus.nama, "Hapus Tanaman", dataTanamanHapus.stok, 0.0f);
         }
-        printf("Penghapusan data tanaman berhasil!\n");
         hapusTanamanById(id_tanaman);
+        printf("Penghapusan data tanaman berhasil!\n");
     } else {
         printf("Penghapusan data dibatalkan.\n");
     }
@@ -491,22 +580,52 @@ void hapusDataTanaman() {
 
 /* FITUR 5: Awal, Cari data tanaman (Meminta user memasukkan ID tanaman yang mau dicari, lalu tampilkan hasilnya) */
 void cariDataTanaman() {
-    int id_tanaman;
+    int pilihan;
 
-    printf("\n===== Cari Data Tanaman =====");
-    printf("\nMasukkan ID tanaman        : ");
-    scanf("%d", &id_tanaman);
-    while (getchar() != '\n');
-    NodeTanaman *nodeTanamanCari = cariTanamanById(id_tanaman);
-    if (nodeTanamanCari == NULL) {
-        printf("\nID tanaman tidak ditemukan.\n");
+    printf("\n===== Cari Data Tanaman =====\n");
+    printf("1. Cari berdasarkan ID\n2. Cari berdasarkan nama\n");
+    if (inputAngkaBulat("Pilihan Anda: ", &pilihan) != 1 || (pilihan != 1 && pilihan != 2)) {
+        printf("\nPilihan tidak valid.\n");
         return;
     }
 
-    Tanaman dataTanamanCari = nodeTanamanCari->data;
-    printf("\nData tanaman:\n");
-    printf("ID: %d | Nama: %s | Kategori: %s | Satuan: %s | Harga Jual: %.0f | Stok: %.2f\n",
-           dataTanamanCari.id, dataTanamanCari.nama, dataTanamanCari.kategori, dataTanamanCari.satuan, dataTanamanCari.harga_jual, dataTanamanCari.stok);
+    if (pilihan == 1) {
+        int id_tanaman;
+        if (inputAngkaBulat("Masukkan ID tanaman        : ", &id_tanaman) != 1) {
+            printf("\nID tanaman harus berupa bilangan bulat.\n");
+            return;
+        }
+        NodeTanaman *nodeTanamanCari = cariTanamanById(id_tanaman);
+        if (nodeTanamanCari == NULL) {
+            printf("\nID tanaman tidak ditemukan.\n");
+            return;
+        }
+
+        Tanaman dataTanamanCari = nodeTanamanCari->data;
+        printf("\nData tanaman:\n");
+        printf("ID: %d | Nama: %s | Kategori: %s | Satuan: %s | Harga Jual: %.0f | Stok: %.2f\n",
+               dataTanamanCari.id, dataTanamanCari.nama, dataTanamanCari.kategori, dataTanamanCari.satuan, dataTanamanCari.harga_jual, dataTanamanCari.stok);
+    } else {
+        char kata[50];
+        if (!inputTeks("Masukkan nama/sebagian nama : ", kata, sizeof(kata))) {
+            printf("\nKata kunci tidak boleh kosong.\n");
+            return;
+        }
+        int ditemukan = 0;
+        printf("\nHasil pencarian \"%s\":\n", kata);
+        for (int i = 0; i < TABLE_SIZE_TANAMAN; i++) {
+            for (NodeTanaman *curr = hashTableTanaman[i]; curr != NULL; curr = curr->next) {
+                if (cocokNama(curr->data.nama, kata)) {
+                    printf("ID: %d | Nama: %s | Kategori: %s | Satuan: %s | Harga Jual: %.0f | Stok: %.2f\n",
+                           curr->data.id, curr->data.nama, curr->data.kategori, curr->data.satuan, curr->data.harga_jual, curr->data.stok);
+                    ditemukan++;
+                }
+            }
+        }
+        if (!ditemukan) {
+            printf("Tidak ada tanaman yang cocok.\n");
+        }
+    }
     return;
 }
 /* FITUR 5: Akhir */
@@ -523,13 +642,12 @@ void menu2KelolaTanaman() {
         printf("3. Ubah data tanaman\n");
         printf("4. Hapus data tanaman\n");
         printf("5. Cari data tanaman\n");
-        printf("Pilihan Anda: ");
-        
-        if (scanf("%d", &opsi) != 1) {
-            while (getchar() != '\n');
+
+        int hasilInput = inputAngkaBulat("Pilihan Anda: ", &opsi);
+        if (hasilInput == -1) {
+            opsi = 0;      // EOF: keluar dari submenu
+        } else if (hasilInput == 0) {
             opsi = -1;
-        } else {
-            while (getchar() != '\n');
         }
 
         switch (opsi) {
@@ -566,12 +684,14 @@ void menu2KelolaTanaman() {
 void tambahHasilPanen() {
     int id_tanaman;
     DataPanen dataPanenBaru;
+    memset(&dataPanenBaru, 0, sizeof(dataPanenBaru));
     dataPanenBaru.id_panen = id_panen_terakhir;
 
-    printf("\n======= Tambah Hasil Panen =======");
-    printf("\nMasukkan ID tanaman                : ");
-    scanf("%d", &id_tanaman);
-    while (getchar() != '\n');
+    printf("\n======= Tambah Hasil Panen =======\n");
+    if (inputAngkaBulat("Masukkan ID tanaman                : ", &id_tanaman) != 1) {
+        printf("\nID tanaman harus berupa bilangan bulat.\n");
+        return;
+    }
 
     NodeTanaman *nodeTanamanCari = cariTanamanById(id_tanaman);
     if (nodeTanamanCari == NULL) {
@@ -580,39 +700,36 @@ void tambahHasilPanen() {
     }
     dataPanenBaru.id_tanaman = nodeTanamanCari->data.id;
 
-    printf("Masukkan tanggal panen (DD-MM-YYYY): ");
-    fgets(dataPanenBaru.tanggal, sizeof(dataPanenBaru.tanggal), stdin);
-    if (strchr(dataPanenBaru.tanggal, '\n') == NULL) {
-        while (getchar() != '\n');
-    } else {
-        dataPanenBaru.tanggal[strcspn(dataPanenBaru.tanggal, "\n")] = '\0';
+    if (!inputTanggal("Masukkan tanggal panen (DD-MM-YYYY): ", dataPanenBaru.tanggal)) {
+        return;
     }
-
-    printf("Masukkan jumlah hasil panen (angka): ");
-    scanf("%f", &dataPanenBaru.jumlah_panen);
-    while (getchar() != '\n');
-    if (dataPanenBaru.jumlah_panen <= 0) {
-        printf("\nJumlah hasil panen harus lebih besar dari nol.\n");
+    if (inputAngkaDesimal("Masukkan jumlah hasil panen (angka): ", &dataPanenBaru.jumlah_panen) != 1 || dataPanenBaru.jumlah_panen <= 0) {
+        printf("\nJumlah hasil panen harus berupa angka lebih besar dari nol.\n");
         return;
     }
 
-    printf("Masukkan kualitas panen            : ");
-    fgets(dataPanenBaru.kualitas, sizeof(dataPanenBaru.kualitas), stdin);
-    dataPanenBaru.kualitas[strcspn(dataPanenBaru.kualitas, "\n")] = '\0';
-
-    printf("Masukkan lokasi panen              : ");
-    fgets(dataPanenBaru.lokasi, sizeof(dataPanenBaru.lokasi), stdin);
-    dataPanenBaru.lokasi[strcspn(dataPanenBaru.lokasi, "\n")] = '\0';
+    // Kualitas & lokasi opsional (F04); "-" dipakai agar kolom file tidak kosong
+    if (!inputTeks("Masukkan kualitas panen (opsional)  : ", dataPanenBaru.kualitas, sizeof(dataPanenBaru.kualitas))) {
+        strcpy(dataPanenBaru.kualitas, "-");
+    }
+    if (!inputTeks("Masukkan lokasi panen (opsional)    : ", dataPanenBaru.lokasi, sizeof(dataPanenBaru.lokasi))) {
+        strcpy(dataPanenBaru.lokasi, "-");
+    }
 
     insertPanenNode(dataPanenBaru);
-    printf("Penambahan data panen berhasil!\n");
 
     float stokLama = nodeTanamanCari->data.stok;
     nodeTanamanCari->data.stok += dataPanenBaru.jumlah_panen;
     catatPerubahanStok(nodeTanamanCari->data.id, nodeTanamanCari->data.nama, "Input Panen", stokLama, nodeTanamanCari->data.stok);
 
-    // TODO: Tambahkan function untuk push ke riwayat (setelah storage_undo dikerjakan)
+    char deskripsi[100];
+    snprintf(deskripsi, sizeof(deskripsi), "Panen #%d: %.2f %s %s (%s)",
+             dataPanenBaru.id_panen, dataPanenBaru.jumlah_panen, nodeTanamanCari->data.satuan,
+             nodeTanamanCari->data.nama, dataPanenBaru.tanggal);
+    pushRiwayat(AKSI_TAMBAH_PANEN, dataPanenBaru.id_panen, stokLama, deskripsi);
 
+    printf("\nPenambahan data panen berhasil!\n");
+    printf("Stok %s saat ini: %.2f %s\n", nodeTanamanCari->data.nama, nodeTanamanCari->data.stok, nodeTanamanCari->data.satuan);
     return;
 }
 /* FITUR 1: Akhir */
@@ -656,13 +773,10 @@ void rekapitulasiPanen() {
     printf("\n======= Rekapitulasi Hasil Panen =======\n");
     printf("1. Rekapitulasi per Komoditas (Tanaman)\n");
     printf("2. Rekapitulasi per Periode (Bulan-Tahun)\n");
-    printf("Pilihan Anda: ");
-    if (scanf("%d", &pilihan) != 1) {
-        while (getchar() != '\n');
+    if (inputAngkaBulat("Pilihan Anda: ", &pilihan) != 1) {
         printf("\nInput tidak valid.\n");
         return;
     }
-    while (getchar() != '\n');
 
     if (pilihan == 1) {
         int adaKomoditas = 0;
@@ -698,13 +812,15 @@ void rekapitulasiPanen() {
         }
         printf("==================================================================================\n");
     } else if (pilihan == 2) {
-        char periodeTarget[8];
-        printf("\nMasukkan periode bulan-tahun (MM-YYYY): ");
-        fgets(periodeTarget, sizeof(periodeTarget), stdin);
-        if (strchr(periodeTarget, '\n') == NULL) {
-            while (getchar() != '\n');
-        } else {
-            periodeTarget[strcspn(periodeTarget, "\n")] = '\0';
+        char periodeTarget[32];
+        bacaBarisInput("\nMasukkan periode bulan-tahun (MM-YYYY): ", periodeTarget, sizeof(periodeTarget));
+        // Validasi format MM-YYYY (bulan 01-12)
+        int bulanInput = (strlen(periodeTarget) == 7) ? atoi(periodeTarget) : 0;
+        if (strlen(periodeTarget) != 7 || periodeTarget[2] != '-' || bulanInput < 1 || bulanInput > 12 ||
+            !isdigit((unsigned char)periodeTarget[3]) || !isdigit((unsigned char)periodeTarget[4]) ||
+            !isdigit((unsigned char)periodeTarget[5]) || !isdigit((unsigned char)periodeTarget[6])) {
+            printf("\nFormat periode harus MM-YYYY, contoh 11-2026.\n");
+            return;
         }
 
         int adaData = 0;
@@ -772,13 +888,12 @@ void menu3PencatatanHasilPanen() {
         printf("1. Tambahkan hasil panen\n");
         printf("2. Tampilkan riwayat panen\n");
         printf("3. Rekapitulasi hasil panen\n");
-        printf("Pilihan Anda: ");
-        
-        if (scanf("%d", &opsi) != 1) {
-            while (getchar() != '\n');
+
+        int hasilInput = inputAngkaBulat("Pilihan Anda: ", &opsi);
+        if (hasilInput == -1) {
+            opsi = 0;      // EOF: keluar dari submenu
+        } else if (hasilInput == 0) {
             opsi = -1;
-        } else {
-            while (getchar() != '\n');
         }
 
         switch (opsi) {
@@ -850,10 +965,11 @@ void tampilkanStok() {
 void cariStok() {
     int id_tanaman;
 
-    printf("\n===== Cari Stok =====");
-    printf("\nMasukkan ID tanaman        : ");
-    scanf("%d", &id_tanaman);
-    while (getchar() != '\n');
+    printf("\n===== Cari Stok =====\n");
+    if (inputAngkaBulat("Masukkan ID tanaman        : ", &id_tanaman) != 1) {
+        printf("\nID tanaman harus berupa bilangan bulat.\n");
+        return;
+    }
     NodeTanaman *nodeTanamanCekStok = cariTanamanById(id_tanaman);
     if (nodeTanamanCekStok == NULL) {
         printf("\nID tanaman tidak ditemukan\n");
@@ -882,12 +998,9 @@ void periksaStokMinimum() {
     int adaData = 0, totalMenipis = 0, totalHabis = 0;
     float batasMinimum = 0;
 
-    printf("\n===== Periksa Stok Minimum =====");
-    printf("\nMasukkan batas stok minimum: ");
-    scanf("%f", &batasMinimum);
-    while (getchar() != '\n');
-    if (batasMinimum < 0) {
-        printf("\nBatas stok minimum tidak bisa negatif.\n");
+    printf("\n===== Periksa Stok Minimum =====\n");
+    if (inputAngkaDesimal("Masukkan batas stok minimum: ", &batasMinimum) != 1 || batasMinimum < 0) {
+        printf("\nBatas stok minimum harus berupa angka dan tidak bisa negatif.\n");
         return;
     }
 
@@ -958,13 +1071,12 @@ void menu4PengelolaanPersediaan() {
         printf("2. Cari stok komoditas\n");
         printf("3. Periksa stok minimum\n");
         printf("4. Riwayat perubahan stok\n");
-        printf("Pilihan Anda: ");
-        
-        if (scanf("%d", &opsi) != 1) {
-            while (getchar() != '\n');
+
+        int hasilInput = inputAngkaBulat("Pilihan Anda: ", &opsi);
+        if (hasilInput == -1) {
+            opsi = 0;      // EOF: keluar dari submenu
+        } else if (hasilInput == 0) {
             opsi = -1;
-        } else {
-            while (getchar() != '\n');
         }
 
         switch (opsi) {

@@ -6,6 +6,8 @@
 #include "../include/models.h"
 #include "../include/tanaman.h"
 #include "../include/transaksi.h"
+#include "../include/storage_undo.h"
+#include "../include/utils.h"
 
 int id_transaksi_terakhir = 1;
 int id_biaya_terakhir = 1;
@@ -20,125 +22,8 @@ static const char *STATUS_DISTRIBUSI[3] = {"Diproses", "Dalam Perjalanan", "Terk
 // 0. HELPER INPUT & FORMAT (static, hanya dipakai di transaksi.c)
 // =========================================================================
 
-// Function teksRupiah untuk mengubah angka menjadi teks "Rp 1.200.000" (8 buffer bergilir)
-static const char *teksRupiah(double nilai) {
-    static char buf[8][40];
-    static int idx = 0;
-    char *out = buf[idx];
-    idx = (idx + 1) % 8;
-
-    long long n = (long long)(nilai < 0 ? nilai - 0.5 : nilai + 0.5);
-    int negatif = (n < 0), j = 0;
-    if (negatif) {
-        n = -n;
-    }
-
-    char angka[32];
-    snprintf(angka, sizeof(angka), "%lld", n);
-    int len = (int)strlen(angka);
-
-    out[j++] = 'R'; out[j++] = 'p'; out[j++] = ' ';
-    if (negatif) {
-        out[j++] = '-';
-    }
-    for (int i = 0; i < len; i++) {
-        if (i > 0 && (len - i) % 3 == 0) {
-            out[j++] = '.';
-        }
-        out[j++] = angka[i];
-    }
-    out[j] = '\0';
-    return out;
-}
-
-// Function bacaBarisInput untuk membaca satu baris (fgets). Return: 1 berhasil, 0 jika EOF
-static int bacaBarisInput(const char *prompt, char *buf, size_t ukuran) {
-    printf("%s", prompt);
-    if (fgets(buf, (int)ukuran, stdin) == NULL) {
-        buf[0] = '\0';
-        return 0;
-    }
-    if (strchr(buf, '\n') == NULL) {
-        int c;
-        while ((c = getchar()) != '\n' && c != EOF);
-    }
-    buf[strcspn(buf, "\r\n")] = '\0';
-    return 1;
-}
-
-// Function inputAngkaBulat. Return: 1 valid, 0 tidak valid, -1 input berakhir (EOF)
-static int inputAngkaBulat(const char *prompt, int *hasil) {
-    char buf[64], *akhir;
-    if (!bacaBarisInput(prompt, buf, sizeof(buf))) {
-        return -1;
-    }
-    long v = strtol(buf, &akhir, 10);
-    if (akhir == buf || *akhir != '\0') {
-        return 0;
-    }
-    *hasil = (int)v;
-    return 1;
-}
-
-// Function inputAngkaDesimal. Return: 1 valid, 0 tidak valid, -1 input berakhir (EOF)
-static int inputAngkaDesimal(const char *prompt, float *hasil) {
-    char buf[64], *akhir;
-    if (!bacaBarisInput(prompt, buf, sizeof(buf))) {
-        return -1;
-    }
-    double v = strtod(buf, &akhir);
-    if (akhir == buf || *akhir != '\0' || v != v || v > 1e9 || v < -1e9) {
-        return 0;
-    }
-    *hasil = (float)v;
-    return 1;
-}
-
-// Function inputTeks untuk membaca teks. Karakter '|' diganti '/' agar format file tidak rusak.
-// Return: 1 jika terisi, 0 jika kosong/EOF
-static int inputTeks(const char *prompt, char *buf, size_t ukuran) {
-    if (!bacaBarisInput(prompt, buf, ukuran)) {
-        return 0;
-    }
-    for (char *p = buf; *p; p++) {
-        if (*p == '|') {
-            *p = '/';
-        }
-    }
-    return buf[0] != '\0';
-}
-
-// Function tanggalValid untuk memeriksa format DD-MM-YYYY dan kalender (termasuk tahun kabisat)
-static int tanggalValid(const char *t) {
-    if (strlen(t) != 10 || t[2] != '-' || t[5] != '-') {
-        return 0;
-    }
-    for (int i = 0; i < 10; i++) {
-        if (i != 2 && i != 5 && !isdigit((unsigned char)t[i])) {
-            return 0;
-        }
-    }
-    int d = atoi(t), m = atoi(t + 3), y = atoi(t + 6);
-    int hari[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-    if (y < 2000 || y > 2100 || m < 1 || m > 12 || d < 1) {
-        return 0;
-    }
-    if (m == 2 && ((y % 4 == 0 && y % 100 != 0) || y % 400 == 0)) {
-        hari[1] = 29;
-    }
-    return d <= hari[m - 1];
-}
-
-// Function inputTanggal. Return: 1 jika valid
-static int inputTanggal(const char *prompt, char *out) {
-    char buf[32];
-    if (!bacaBarisInput(prompt, buf, sizeof(buf)) || !tanggalValid(buf)) {
-        printf("\nFormat tanggal harus DD-MM-YYYY dan tanggal harus valid.\n");
-        return 0;
-    }
-    strcpy(out, buf);
-    return 1;
-}
+// (teksRupiah, bacaBarisInput, inputAngkaBulat, inputAngkaDesimal, inputTeks, tanggalValid,
+//  inputTanggal sekarang ada di utils.c agar bisa dipakai semua modul)
 
 // Function pilihTanamanDariInput untuk meminta ID tanaman lalu mengembalikan node-nya (NULL jika tidak ada)
 static NodeTanaman *pilihTanamanDariInput(void) {
@@ -282,17 +167,12 @@ static void masukkanBiayaKeList(BiayaProduksi data) {
 }
 
 // Function insertBiayaNode: pintu masuk data biaya dari FILE (dipanggil muatBiaya()).
-// muatBiaya() membaca kolom "nilai" dengan %f langsung ke &temp.nilai, sehingga union berisi
-// bilangan float. Untuk jenis tenaga kerja, anggota yang benar adalah jumlah_hari_kerja (int),
-// maka nilai float tersebut dikonversi dulu agar union konsisten dengan tag jenis.
+// muatBiaya() sudah mengisi anggota union yang aktif sesuai tag 'jenis',
+// sehingga di sini cukup validasi tag lalu masukkan ke list (tanpa membaca anggota union lain).
 void insertBiayaNode(BiayaProduksi data) {
     if ((int)data.jenis < BIAYA_BIBIT || (int)data.jenis > BIAYA_LAINNYA) {
         printf("\n[Info] Baris biaya dengan jenis tidak valid diabaikan.\n");
         return;
-    }
-    if (data.jenis == BIAYA_TENAGA_KERJA) {
-        float hasilBacaFloat = data.nilai.jumlah_barang;      // anggota yang terakhir ditulis loader (%f)
-        data.nilai.jumlah_hari_kerja = (int)(hasilBacaFloat + 0.5f);
     }
     masukkanBiayaKeList(data);
 }
@@ -810,8 +690,11 @@ void aturHargaJual() {
 
     float hargaJualLama = nodeTanamanHarga->data.harga_jual;
     nodeTanamanHarga->data.harga_jual = hargaJualBaru;
-    // TODO: Tambahkan function untuk push ke riwayat (AKSI_UBAH_HARGA, simpan hargaJualLama) setelah storage_undo dikerjakan
-    (void)hargaJualLama;
+
+    char deskripsi[100];
+    snprintf(deskripsi, sizeof(deskripsi), "Ubah harga %s: %s -> %s",
+             nodeTanamanHarga->data.nama, teksRupiah(hargaJualLama), teksRupiah(hargaJualBaru));
+    pushRiwayat(AKSI_UBAH_HARGA, nodeTanamanHarga->data.id, hargaJualLama, deskripsi);
 
     printf("\nHarga jual %s berhasil diperbarui menjadi %s per %s!\n",
            nodeTanamanHarga->data.nama, teksRupiah(hargaJualBaru), nodeTanamanHarga->data.satuan);
@@ -938,7 +821,11 @@ void catatPenjualan() {
         insertDistribusiNode(dataDistribusiBaru);
     }
 
-    // TODO: Tambahkan function untuk push ke riwayat (AKSI_TAMBAH_PENJUALAN, simpan stokLama) setelah storage_undo dikerjakan
+    char deskripsiRiwayat[100];
+    snprintf(deskripsiRiwayat, sizeof(deskripsiRiwayat), "Penjualan #%d: %.2f %.10s %.20s ke %.25s",
+             dataTransaksiBaru.id_transaksi, dataTransaksiBaru.jumlah, nodeTanamanJual->data.satuan,
+             nodeTanamanJual->data.nama, dataTransaksiBaru.nama_pembeli);
+    pushRiwayat(AKSI_TAMBAH_PENJUALAN, dataTransaksiBaru.id_transaksi, stokLama, deskripsiRiwayat);
 
     printf("\nID Transaksi     : %d\n", dataTransaksiBaru.id_transaksi);
     printf("Pembeli          : %s\n", dataTransaksiBaru.nama_pembeli);
@@ -1140,7 +1027,11 @@ void catatDistribusi() {
                nodeTanamanKirim->data.nama, stokLama, nodeTanamanKirim->data.stok, nodeTanamanKirim->data.satuan);
     }
 
-    // TODO: Tambahkan function untuk push ke riwayat (AKSI_TAMBAH_DISTRIBUSI) setelah storage_undo dikerjakan
+    char deskripsiRiwayat[100];
+    snprintf(deskripsiRiwayat, sizeof(deskripsiRiwayat), "Distribusi #%d: %.2f %.10s %.20s ke %.25s",
+             dataDistribusiBaru.id_distribusi, dataDistribusiBaru.jumlah, nodeTanamanKirim->data.satuan,
+             nodeTanamanKirim->data.nama, dataDistribusiBaru.tujuan);
+    pushRiwayat(AKSI_TAMBAH_DISTRIBUSI, dataDistribusiBaru.id_distribusi, 0.0f, deskripsiRiwayat);
 
     printf("\nPengiriman berhasil dicatat dengan status \"%s\"!\n", dataDistribusiBaru.status);
     return;
