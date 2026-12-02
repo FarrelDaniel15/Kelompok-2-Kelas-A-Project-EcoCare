@@ -373,6 +373,24 @@ static void laporanRekapPanenBulanan(void) {
 
 /* Menampilkan laporan panen dan rekap bulanan */
 static void laporanPanen(void) {
+    int ada_data = 0;
+
+    /* Periksa apakah terdapat data panen */
+    for (int i = 0; i < TABLE_SIZE_PANEN; i++) {
+        if (hashTablePanen[i] != NULL) {
+            ada_data = 1;
+            break;
+        }
+    }
+
+    /* Jika tidak ada data, hentikan laporan */
+    if (!ada_data) {
+        printf("\n========== LAPORAN HASIL PANEN ==========\n");
+        printf("Belum ada data panen.\n");
+        return;
+    }
+
+    /* Jika ada data, tampilkan laporan */
     laporanPanenDetail();
     laporanRekapPanenBulanan();
 }
